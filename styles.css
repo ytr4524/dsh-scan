@@ -40,7 +40,7 @@ body.modal-open { overflow: hidden; }
 
 .topbar-inner, .container {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1420px;
   margin: 0 auto;
 }
 
@@ -360,6 +360,149 @@ tbody tr:nth-child(even) { background: #fafbfc; }
   font-size: 14px;
 }
 
+/* ---------- 5 排 × 10 台柜位分布 ---------- */
+.layout-tip {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.layout-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.layout-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+
+.legend-empty { background: #f8fafc; }
+.legend-submitted { background: var(--green-bg); border-color: #86efac; }
+.legend-pending { background: var(--orange-bg); border-color: #fdba74; }
+
+.cabinet-scroll {
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  margin: 0 -2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cabinet-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 820px;
+}
+
+.cabinet-row {
+  display: grid;
+  grid-template-columns: 36px repeat(5, minmax(0, 1fr)) 18px repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+
+.cabinet-row-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-3);
+  background: #f8fafc;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 4px 2px;
+}
+
+.cabinet-aisle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: 2px;
+  font-size: 10px;
+  color: #94a3b8;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+
+.cabinet-cell {
+  min-width: 0;
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.cabinet-cell.vacant {
+  background: #f8fafc;
+  border-style: dashed;
+  color: var(--text-3);
+}
+
+.cabinet-cell.submitted {
+  background: var(--green-bg);
+  border-color: #86efac;
+  color: var(--green-text);
+}
+
+.cabinet-cell.pending {
+  background: var(--orange-bg);
+  border-color: #fdba74;
+  color: var(--orange-text);
+}
+
+.cabinet-slot {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+.cabinet-code {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  word-break: break-all;
+  overflow: hidden;
+}
+
+.cabinet-state {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 /* ---------- 状态确认弹窗 ---------- */
 .modal-backdrop {
   position: fixed;
@@ -482,17 +625,22 @@ tbody tr:nth-child(even) { background: #fafbfc; }
 }
 
 /* ---------- 桌面宽屏 ---------- */
-@media (min-width: 900px) {
+@media (min-width: 1280px) {
   .container {
     display: grid;
-    grid-template-columns: minmax(340px, 420px) 1fr;
+    grid-template-columns: minmax(320px, 360px) 1fr;
+    grid-template-areas:
+      "scan layout"
+      "scan ledger";
     align-items: start;
     gap: 18px;
     padding: 20px;
   }
   .topbar { padding: 22px 20px 24px; }
   .topbar-inner { padding: 0; }
-  .scan-card { position: sticky; top: 16px; }
+  .scan-card { grid-area: scan; position: sticky; top: 16px; align-self: start; }
+  .layout-card { grid-area: layout; }
+  .ledger-card { grid-area: ledger; }
   .table-wrap { max-height: 68vh; }
 }
 
@@ -502,4 +650,43 @@ tbody tr:nth-child(even) { background: #fafbfc; }
   .ledger-actions { width: 100%; }
   .ledger-actions .btn { flex: 1; }
   .col-time { width: 132px; }
+}
+
+/* ---------- 手机：5×10 柜位图缩进一屏 ---------- */
+@media (max-width: 640px) {
+  .cabinet-grid {
+    min-width: 0;
+    gap: 4px;
+  }
+  .cabinet-row {
+    grid-template-columns: 18px repeat(5, minmax(0, 1fr)) 6px repeat(5, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .cabinet-row-label {
+    font-size: 9px;
+    padding: 2px 0;
+    border-radius: 5px;
+  }
+  .cabinet-aisle {
+    font-size: 0;
+    letter-spacing: 0;
+    border-radius: 4px;
+  }
+  .cabinet-cell {
+    min-height: 44px;
+    padding: 4px 1px;
+    gap: 0;
+    justify-content: center;
+    border-radius: 6px;
+  }
+  .cabinet-slot {
+    font-size: 9px;
+    text-align: center;
+  }
+  .cabinet-code,
+  .cabinet-state {
+    display: none;
+  }
+  .layout-tip { font-size: 12px; }
+  .layout-legend { font-size: 11px; gap: 8px; }
 }

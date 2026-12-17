@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <h1>低压柜调试区扫码台账</h1>
-      <p class="subtitle">扫码 → 选择交检状态 → 自动入表（重复扫码更新原行） → 导出 Excel</p>
+      <p class="subtitle">扫码 → 选择交检状态 → 按序自动占位（重复扫码更新原行） → 导出 Excel</p>
     </div>
   </header>
 
@@ -39,6 +39,21 @@
       </div>
 
       <p class="hint" id="cameraHint"></p>
+    </section>
+
+    <section class="card layout-card">
+      <div class="ledger-head">
+        <h2>调试区柜位分布 <span class="count" id="cabinetCount">0 / 50 台</span></h2>
+        <div class="layout-legend">
+          <span><i class="legend-dot legend-empty"></i>空位</span>
+          <span><i class="legend-dot legend-submitted"></i>已交检</span>
+          <span><i class="legend-dot legend-pending"></i>未交检</span>
+        </div>
+      </div>
+      <p class="layout-tip">共 5 排，每排 5 台 + 走廊 + 5 台；按扫码顺序依次占位，重复扫码只更新原格。</p>
+      <div class="cabinet-scroll">
+        <div class="cabinet-grid" id="cabinetGrid"></div>
+      </div>
     </section>
 
     <section class="card ledger-card">

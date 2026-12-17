@@ -6,6 +6,9 @@
   var CAMERA_SCAN_INTERVAL_MS = 120;
   var MAX_SCAN_SIDE = 800;
   var LATCH_MISS_FRAMES = 3;
+  var CABINET_ROWS = 5;
+  var CABINET_COLS = 10;
+  var CABINET_COUNT = CABINET_ROWS * CABINET_COLS;
 
   /* ============ 纯逻辑（可单测） ============ */
 
@@ -212,6 +215,66 @@
     els.emptyState.hidden = rows.length > 0;
     els.exportBtn.disabled = rows.length === 0;
     els.clearBtn.disabled = rows.length === 0;
+    renderCabinets();
+  }
+
+  function renderCabinets() {
+    if (!els.cabinetGrid) return;
+    els.cabinetGrid.innerHTML = '';
+    var frag = document.createDocumentFragment();
+
+    for (var r = 0; r < CABINET_ROWS; r++) {
+      var rowEl = document.createElement('div');
+      rowEl.className = 'cabinet-row';
+
+      var label = document.createElement('div');
+      label.className = 'cabinet-row-label';
+      label.textContent = (r + 1) + '排';
+      rowEl.appendChild(label);
+
+      for (var c = 0; c < CABINET_COLS; c++) {
+        if (c === 5) {
+          var aisle = document.createElement('div');
+          aisle.className = 'cabinet-aisle';
+          aisle.textContent = '走廊';
+          aisle.setAttribute('aria-label', '走廊');
+          rowEl.appendChild(aisle);
+        }
+
+        var slot = r * CABINET_COLS + c + 1;
+        var data = rows[slot - 1];
+        var cell = document.createElement('div');
+        cell.className = 'cabinet-cell ' +
+          (data ? (data.status === '已交检' ? 'submitted' : 'pending') : 'vacant');
+
+        var slotEl = document.createElement('div');
+        slotEl.className = 'cabinet-slot';
+        slotEl.textContent = pad2(slot);
+        cell.appendChild(slotEl);
+
+        var codeEl = document.createElement('div');
+        codeEl.className = 'cabinet-code';
+        codeEl.textContent = data ? data.text : '—';
+        if (data) codeEl.title = data.text;
+        cell.appendChild(codeEl);
+
+        var stateEl = document.createElement('div');
+        stateEl.className = 'cabinet-state';
+        stateEl.textContent = data ? data.status : '空位';
+        cell.appendChild(stateEl);
+
+        if (data) {
+          cell.title = '第 ' + slot + ' 格：' + data.text + '（' + data.status + '）';
+        }
+        rowEl.appendChild(cell);
+      }
+      frag.appendChild(rowEl);
+    }
+
+    els.cabinetGrid.appendChild(frag);
+    if (els.cabinetCount) {
+      els.cabinetCount.textContent = Math.min(rows.length, CABINET_COUNT) + ' / ' + CABINET_COUNT + ' 台';
+    }
   }
 
   /* ============ 状态确认弹窗 ============ */
@@ -235,7 +298,10 @@
           existing.status + '），确认后将更新原记录';
         els.modalNote.className = 'modal-note update';
       } else {
-        els.modalNote.textContent = '新二维码，确认后将新增一行';
+        var nextSlot = rows.length + 1;
+        els.modalNote.textContent = nextSlot <= CABINET_COUNT
+          ? '新二维码，确认后将新增到第 ' + nextSlot + ' 格'
+          : '新二维码，确认后将新增一行（超出台位图）';
         els.modalNote.className = 'modal-note new';
       }
       els.modalNote.hidden = false;
@@ -272,7 +338,14 @@
     var saved = persist();
     renderTable();
     closeModal();
-    var action = result.updated ? '已更新第 ' + result.row.seq + ' 行' : '已新增第 ' + result.row.seq + ' 行';
+    var action;
+    if (result.updated) {
+      action = '已更新第 ' + result.row.seq + ' 行';
+    } else if (result.row.seq > CABINET_COUNT) {
+      action = '已新增第 ' + result.row.seq + ' 行（超出台位图）';
+    } else {
+      action = '已新增第 ' + result.row.seq + ' 行';
+    }
     toast(saved
       ? action + '：' + text + '（' + status + '）'
       : action + '，但本地保存失败，请尽快导出 Excel');
@@ -531,6 +604,8 @@
       ledgerBody: document.getElementById('ledgerBody'),
       emptyState: document.getElementById('emptyState'),
       countBadge: document.getElementById('countBadge'),
+      cabinetGrid: document.getElementById('cabinetGrid'),
+      cabinetCount: document.getElementById('cabinetCount'),
       exportBtn: document.getElementById('exportBtn'),
       clearBtn: document.getElementById('clearBtn'),
       statusModal: document.getElementById('statusModal'),
@@ -559,6 +634,9 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       STORAGE_KEY: STORAGE_KEY,
+      CABINET_ROWS: CABINET_ROWS,
+      CABINET_COLS: CABINET_COLS,
+      CABINET_COUNT: CABINET_COUNT,
       pad2: pad2,
       formatTime: formatTime,
       formatStamp: formatStamp,
