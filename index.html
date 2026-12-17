@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2563eb">
   <title>低压柜调试区扫码台账</title>
-  <link rel="stylesheet" href="styles.css?v=20261218-1">
+  <link rel="stylesheet" href="styles.css?v=20261218-2">
 </head>
 <body>
   <header class="topbar">
@@ -61,7 +61,7 @@
         <h2>扫码台账 <span class="count" id="countBadge">0 条</span></h2>
         <div class="ledger-actions">
           <button id="exportBtn" class="btn btn-primary" type="button">导出 Excel</button>
-          <button id="clearBtn" class="btn btn-danger-ghost" type="button">清空</button>
+          <button id="clearBtn" class="btn btn-danger-ghost" type="button" title="需要密码">🔒 清空</button>
         </div>
       </div>
 
@@ -97,10 +97,24 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="clearLockModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="clearLockTitle">
+      <h3 id="clearLockTitle">清空表格</h3>
+      <p class="lock-desc" id="clearLockDesc">将删除全部记录，且无法恢复。请输入清空密码。</p>
+      <input id="clearLockInput" class="lock-input" type="password" autocomplete="off"
+             placeholder="请输入清空密码" aria-label="清空密码">
+      <p class="lock-error" id="clearLockError" hidden></p>
+      <div class="lock-actions">
+        <button class="btn btn-secondary" id="clearLockCancel" type="button">取消</button>
+        <button class="btn btn-danger" id="clearLockConfirm" type="button">确认清空</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <script src="vendor/jsQR.js"></script>
   <script src="vendor/xlsx.full.min.js"></script>
-  <script src="app.js?v=20261218-1"></script>
+  <script src="app.js?v=20261218-2"></script>
 </body>
 </html>

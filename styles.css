@@ -196,6 +196,12 @@ body.modal-open { overflow: hidden; }
 }
 .btn-danger-ghost:hover { background: #fef2f2; }
 
+.btn-danger {
+  background: var(--red);
+  color: #fff;
+}
+.btn-danger:hover { background: #b91c1c; }
+
 .btn-text {
   background: transparent;
   color: var(--text-3);
@@ -580,6 +586,48 @@ tbody tr:nth-child(even) { background: #fafbfc; }
   color: var(--orange-text);
   background: var(--orange-bg);
 }
+
+.lock-desc {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.lock-input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 18px;
+  letter-spacing: 2px;
+  text-align: center;
+  color: var(--text);
+  background: #fff;
+}
+
+.lock-input:focus {
+  outline: 2px solid rgba(37, 99, 235, 0.35);
+  border-color: var(--blue);
+}
+
+.lock-error {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: var(--red);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.lock-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.lock-actions .btn { flex: 1; }
 
 .status-actions {
   display: grid;

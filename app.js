@@ -9,6 +9,8 @@
   var CABINET_ROWS = 5;
   var CABINET_COLS = 10;
   var CABINET_COUNT = CABINET_ROWS * CABINET_COLS;
+  // 清空锁密码：仅作本机操作锁，可在源码中修改；不是服务端权限校验
+  var CLEAR_PIN = '1234';
 
   /* ============ 纯逻辑（可单测） ============ */
 
@@ -547,18 +549,61 @@
     }
   }
 
-  function clearAll() {
-    if (!rows.length) {
-      toast('当前没有记录');
-      return;
-    }
-    if (!window.confirm('确定清空全部 ' + rows.length + ' 条记录吗？\n清空后无法恢复，建议先导出 Excel。')) {
-      return;
-    }
+  function isClearPinValid(value) {
+    return String(value == null ? '' : value).trim() === CLEAR_PIN;
+  }
+
+  function performClear() {
     rows = [];
     persist();
     renderTable();
     toast('已清空');
+  }
+
+  function openClearLock() {
+    if (!rows.length) {
+      toast('当前没有记录');
+      return;
+    }
+    if (!els.clearLockModal) {
+      toast('清空锁组件未加载，请刷新页面或重新上传 index.html');
+      return;
+    }
+    if (els.clearLockDesc) {
+      els.clearLockDesc.textContent = '将删除全部 ' + rows.length + ' 条记录，且无法恢复。建议先导出 Excel。';
+    }
+    if (els.clearLockError) {
+      els.clearLockError.textContent = '';
+      els.clearLockError.hidden = true;
+    }
+    if (els.clearLockInput) els.clearLockInput.value = '';
+    els.clearLockModal.hidden = false;
+    document.body.classList.add('modal-open');
+    if (els.clearLockInput) {
+      setTimeout(function () { els.clearLockInput.focus(); }, 30);
+    }
+  }
+
+  function closeClearLock() {
+    if (els.clearLockModal) els.clearLockModal.hidden = true;
+    document.body.classList.remove('modal-open');
+  }
+
+  function confirmClear() {
+    var input = els.clearLockInput ? els.clearLockInput.value : '';
+    if (!isClearPinValid(input)) {
+      if (els.clearLockError) {
+        els.clearLockError.textContent = '密码不正确，未执行清空。';
+        els.clearLockError.hidden = false;
+      }
+      if (els.clearLockInput) {
+        els.clearLockInput.value = '';
+        els.clearLockInput.focus();
+      }
+      return;
+    }
+    closeClearLock();
+    performClear();
   }
 
   /* ============ 初始化 ============ */
@@ -583,7 +628,27 @@
     els.statusCancel.addEventListener('click', cancelScan);
 
     els.exportBtn.addEventListener('click', exportXlsx);
-    els.clearBtn.addEventListener('click', clearAll);
+    els.clearBtn.addEventListener('click', openClearLock);
+    if (els.clearLockCancel) {
+      els.clearLockCancel.addEventListener('click', function () {
+        closeClearLock();
+        toast('已取消清空');
+      });
+    }
+    if (els.clearLockConfirm) {
+      els.clearLockConfirm.addEventListener('click', confirmClear);
+    }
+    if (els.clearLockInput) {
+      els.clearLockInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          confirmClear();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          closeClearLock();
+        }
+      });
+    }
 
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
@@ -608,6 +673,12 @@
       cabinetCount: document.getElementById('cabinetCount'),
       exportBtn: document.getElementById('exportBtn'),
       clearBtn: document.getElementById('clearBtn'),
+      clearLockModal: document.getElementById('clearLockModal'),
+      clearLockDesc: document.getElementById('clearLockDesc'),
+      clearLockInput: document.getElementById('clearLockInput'),
+      clearLockError: document.getElementById('clearLockError'),
+      clearLockCancel: document.getElementById('clearLockCancel'),
+      clearLockConfirm: document.getElementById('clearLockConfirm'),
       statusModal: document.getElementById('statusModal'),
       modalCode: document.getElementById('modalCode'),
       modalTime: document.getElementById('modalTime'),
@@ -637,6 +708,8 @@
       CABINET_ROWS: CABINET_ROWS,
       CABINET_COLS: CABINET_COLS,
       CABINET_COUNT: CABINET_COUNT,
+      CLEAR_PIN: CLEAR_PIN,
+      isClearPinValid: isClearPinValid,
       pad2: pad2,
       formatTime: formatTime,
       formatStamp: formatStamp,
