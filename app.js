@@ -1,0 +1,539 @@
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'lv-debug-ledger:v1';
+  var ALLOWED_STATUS = { '已交检': true, '未交检': true };
+  var CAMERA_SCAN_INTERVAL_MS = 120;
+  var MAX_SCAN_SIDE = 800;
+  var LATCH_MISS_FRAMES = 3;
+
+  /* ============ 纯逻辑（可单测） ============ */
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function formatTime(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+      ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+
+  function formatStamp(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) +
+      '-' + pad2(d.getHours()) + pad2(d.getMinutes());
+  }
+
+  function normalizeCode(text) {
+    return String(text == null ? '' : text).trim();
+  }
+
+  function nextSeq(rows) {
+    var max = 0;
+    (rows || []).forEach(function (row) {
+      var seq = Number(row && row.seq);
+      if (Number.isFinite(seq) && seq > max) max = seq;
+    });
+    return max + 1;
+  }
+
+  function buildRow(text, status, date, rows) {
+    return {
+      seq: nextSeq(rows),
+      text: text,
+      status: status,
+      time: formatTime(date || new Date())
+    };
+  }
+
+  function loadRows(storage) {
+    if (!storage) return [];
+    try {
+      var raw = storage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(function (r) {
+          return r &&
+            typeof r.text === 'string' &&
+            r.text.length > 0 &&
+            ALLOWED_STATUS[r.status] === true &&
+            typeof r.time === 'string';
+        })
+        .map(function (r, index) {
+          var seq = Number(r.seq);
+          return {
+            seq: Number.isFinite(seq) && seq > 0 ? seq : index + 1,
+            text: r.text,
+            status: r.status,
+            time: r.time
+          };
+        });
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function saveRows(rows, storage) {
+    if (!storage) return false;
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function toAoa(rows) {
+    var aoa = [['序号', '二维码文本', '状态', '扫码时间']];
+    (rows || []).forEach(function (row) {
+      aoa.push([
+        Number(row.seq) || '',
+        String(row.text == null ? '' : row.text),
+        String(row.status == null ? '' : row.status),
+        String(row.time == null ? '' : row.time)
+      ]);
+    });
+    return aoa;
+  }
+
+  /* ============ 页面状态 ============ */
+
+  var rows = [];
+  var pendingCode = null;
+  var els = {};
+  var canvas = null;
+  var ctx = null;
+  var toastTimer = 0;
+
+  var camera = {
+    stream: null,
+    running: false,
+    starting: false,
+    rafId: 0,
+    lastFrameAt: 0,
+    latchCode: '',
+    missFrames: 0
+  };
+
+  /* ============ 工具 ============ */
+
+  function getStorage() {
+    try {
+      return (typeof window !== 'undefined' && window.localStorage) ? window.localStorage : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function persist() {
+    return saveRows(rows, getStorage());
+  }
+
+  function setHint(text, kind) {
+    if (!els.cameraHint) return;
+    els.cameraHint.textContent = text;
+    els.cameraHint.className = 'hint' + (kind ? ' ' + kind : '');
+  }
+
+  function toast(message) {
+    if (!els.toast) return;
+    els.toast.textContent = message;
+    els.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      els.toast.hidden = true;
+    }, 2600);
+  }
+
+  /* ============ 台账渲染 ============ */
+
+  function renderTable() {
+    if (!els.ledgerBody) return;
+    els.ledgerBody.innerHTML = '';
+    var frag = document.createDocumentFragment();
+
+    rows.forEach(function (row) {
+      var tr = document.createElement('tr');
+
+      var tdSeq = document.createElement('td');
+      tdSeq.textContent = String(row.seq);
+      tr.appendChild(tdSeq);
+
+      var tdText = document.createElement('td');
+      tdText.className = 'code-cell';
+      tdText.textContent = row.text;
+      tr.appendChild(tdText);
+
+      var tdStatus = document.createElement('td');
+      var pill = document.createElement('span');
+      pill.className = 'status-pill ' + (row.status === '已交检' ? 'submitted' : 'pending');
+      pill.textContent = row.status;
+      tdStatus.appendChild(pill);
+      tr.appendChild(tdStatus);
+
+      var tdTime = document.createElement('td');
+      tdTime.textContent = row.time;
+      tr.appendChild(tdTime);
+
+      frag.appendChild(tr);
+    });
+
+    els.ledgerBody.appendChild(frag);
+    els.countBadge.textContent = rows.length + ' 条';
+    els.emptyState.hidden = rows.length > 0;
+    els.exportBtn.disabled = rows.length === 0;
+    els.clearBtn.disabled = rows.length === 0;
+  }
+
+  /* ============ 状态确认弹窗 ============ */
+
+  function openForScan(rawText, fromCamera) {
+    var text = normalizeCode(rawText);
+    if (!text) return false;
+
+    if (fromCamera && text === camera.latchCode) return false;
+
+    if (pendingCode !== null) return false;
+
+    pendingCode = text;
+    els.modalCode.textContent = text;
+    els.modalTime.textContent = '扫码时间：' + formatTime(new Date());
+    els.statusModal.hidden = false;
+    document.body.classList.add('modal-open');
+    if (els.manualInput) els.manualInput.value = '';
+    return true;
+  }
+
+  function closeModal() {
+    // 同一二维码需要先离开画面几帧后才能再次触发，避免确认后立刻重复弹窗
+    camera.latchCode = pendingCode || '';
+    camera.missFrames = 0;
+    pendingCode = null;
+    if (els.statusModal) els.statusModal.hidden = true;
+    document.body.classList.remove('modal-open');
+  }
+
+  function cancelScan() {
+    if (pendingCode === null) return;
+    closeModal();
+    toast('已取消，未记录');
+  }
+
+  function confirmStatus(status) {
+    if (pendingCode === null) return;
+    if (!ALLOWED_STATUS[status]) return;
+
+    var text = pendingCode;
+    var row = buildRow(text, status, new Date(), rows);
+    rows.push(row);
+    var saved = persist();
+    renderTable();
+    closeModal();
+    toast(saved
+      ? '已记录：' + text + '（' + status + '）'
+      : '已记录，但本地保存失败，请尽快导出 Excel');
+  }
+
+  function submitManual() {
+    var value = els.manualInput ? els.manualInput.value : '';
+    if (!normalizeCode(value)) {
+      toast('请输入二维码文本');
+      return;
+    }
+    openForScan(value, false);
+  }
+
+  /* ============ 摄像头扫码 ============ */
+
+  function scanLoop() {
+    if (!camera.running) return;
+    camera.rafId = requestAnimationFrame(scanLoop);
+
+    var now = performance.now();
+    if (now - camera.lastFrameAt < CAMERA_SCAN_INTERVAL_MS) return;
+    camera.lastFrameAt = now;
+
+    if (pendingCode !== null) return;
+
+    var video = els.preview;
+    if (!video || video.readyState < video.HAVE_ENOUGH_DATA) return;
+
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    if (!vw || !vh) return;
+
+    var scale = Math.min(1, MAX_SCAN_SIDE / Math.max(vw, vh));
+    var cw = Math.max(1, Math.round(vw * scale));
+    var ch = Math.max(1, Math.round(vh * scale));
+
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      ctx = canvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (!ctx) return;
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+
+    ctx.drawImage(video, 0, 0, cw, ch);
+    var imageData;
+    try {
+      imageData = ctx.getImageData(0, 0, cw, ch);
+    } catch (err) {
+      return;
+    }
+
+    var result = null;
+    try {
+      result = window.jsQR(imageData.data, cw, ch, { inversionAttempts: 'attemptBoth' });
+    } catch (err) {
+      return;
+    }
+    if (result && result.data) {
+      camera.missFrames = 0;
+      openForScan(result.data, true);
+    } else if (camera.latchCode) {
+      camera.missFrames += 1;
+      if (camera.missFrames >= LATCH_MISS_FRAMES) {
+        camera.latchCode = '';
+        camera.missFrames = 0;
+      }
+    }
+  }
+
+  function stopCamera() {
+    camera.running = false;
+    camera.latchCode = '';
+    camera.missFrames = 0;
+    if (camera.rafId) {
+      cancelAnimationFrame(camera.rafId);
+      camera.rafId = 0;
+    }
+    if (camera.stream) {
+      camera.stream.getTracks().forEach(function (track) { track.stop(); });
+      camera.stream = null;
+    }
+    if (els.preview) {
+      try { els.preview.pause(); } catch (err) {}
+      els.preview.srcObject = null;
+    }
+    if (els.startBtn) {
+      els.startBtn.hidden = false;
+      els.startBtn.disabled = false;
+    }
+    if (els.stopBtn) els.stopBtn.hidden = true;
+    if (els.cameraPlaceholder) els.cameraPlaceholder.hidden = false;
+    if (els.scanFrame) els.scanFrame.hidden = true;
+  }
+
+  function explainCameraError(err) {
+    if (!window.isSecureContext) {
+      return '摄像头只能在 HTTPS 或 localhost 页面中使用。手机请先用 HTTPS 打开本页面。';
+    }
+    var name = err && err.name;
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      return '摄像头权限被拒绝，请在浏览器设置中允许本页面使用摄像头后重试。';
+    }
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+      return '未检测到可用摄像头。';
+    }
+    if (name === 'NotReadableError') {
+      return '摄像头被其他程序占用，请关闭占用它的程序后重试。';
+    }
+    return '无法开启摄像头：' + (err && err.message ? err.message : '未知错误');
+  }
+
+  function startCamera() {
+    if (camera.running || camera.starting) return;
+    if (typeof window.jsQR !== 'function') {
+      setHint('二维码识别库未加载（vendor/jsQR.js），请检查文件是否完整。', 'error');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setHint('当前浏览器不支持调用摄像头，请使用较新版本的 Chrome、Edge 或 Safari。', 'error');
+      return;
+    }
+
+    camera.starting = true;
+    els.startBtn.disabled = true;
+    setHint('正在请求摄像头权限…', '');
+
+    navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      }
+    }).then(function (stream) {
+      camera.starting = false;
+      if (camera.running) {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        return;
+      }
+      camera.stream = stream;
+      els.preview.srcObject = stream;
+      els.preview.setAttribute('playsinline', '');
+      return els.preview.play().then(function () {
+        camera.running = true;
+        camera.lastFrameAt = 0;
+        camera.latchCode = '';
+        camera.missFrames = 0;
+        els.startBtn.hidden = true;
+        els.startBtn.disabled = false;
+        els.stopBtn.hidden = false;
+        els.cameraPlaceholder.hidden = true;
+        els.scanFrame.hidden = false;
+        setHint('摄像头已开启，请将二维码完整放入取景框内。', 'ok');
+        scanLoop();
+      });
+    }).catch(function (err) {
+      camera.starting = false;
+      camera.running = false;
+      if (camera.stream) {
+        camera.stream.getTracks().forEach(function (track) { track.stop(); });
+        camera.stream = null;
+      }
+      if (els.preview) els.preview.srcObject = null;
+      if (els.startBtn) {
+        els.startBtn.hidden = false;
+        els.startBtn.disabled = false;
+      }
+      if (els.stopBtn) els.stopBtn.hidden = true;
+      if (els.cameraPlaceholder) els.cameraPlaceholder.hidden = false;
+      if (els.scanFrame) els.scanFrame.hidden = true;
+      setHint(explainCameraError(err), 'error');
+    });
+  }
+
+  /* ============ Excel 导出 ============ */
+
+  function exportXlsx() {
+    if (!rows.length) {
+      toast('暂无记录可导出');
+      return;
+    }
+    if (typeof window.XLSX === 'undefined') {
+      toast('导出组件未加载（vendor/xlsx.full.min.js），请检查文件是否完整。');
+      return;
+    }
+    try {
+      var ws = window.XLSX.utils.aoa_to_sheet(toAoa(rows));
+      ws['!cols'] = [{ wch: 6 }, { wch: 32 }, { wch: 10 }, { wch: 22 }];
+      var wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, ws, '扫码台账');
+      window.XLSX.writeFile(wb, '低压柜扫码台账_' + formatStamp(new Date()) + '.xlsx');
+      toast('已导出 Excel');
+    } catch (err) {
+      toast('导出失败：' + (err && err.message ? err.message : '未知错误'));
+    }
+  }
+
+  function clearAll() {
+    if (!rows.length) {
+      toast('当前没有记录');
+      return;
+    }
+    if (!window.confirm('确定清空全部 ' + rows.length + ' 条记录吗？\n清空后无法恢复，建议先导出 Excel。')) {
+      return;
+    }
+    rows = [];
+    persist();
+    renderTable();
+    toast('已清空');
+  }
+
+  /* ============ 初始化 ============ */
+
+  function bindEvents() {
+    els.startBtn.addEventListener('click', startCamera);
+    els.stopBtn.addEventListener('click', function () {
+      stopCamera();
+      setHint('摄像头已关闭。', '');
+    });
+
+    els.manualSubmit.addEventListener('click', submitManual);
+    els.manualInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        submitManual();
+      }
+    });
+
+    els.statusSubmitted.addEventListener('click', function () { confirmStatus('已交检'); });
+    els.statusNotSubmitted.addEventListener('click', function () { confirmStatus('未交检'); });
+    els.statusCancel.addEventListener('click', cancelScan);
+
+    els.exportBtn.addEventListener('click', exportXlsx);
+    els.clearBtn.addEventListener('click', clearAll);
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      camera.lastFrameAt = 0;
+    });
+  }
+
+  function init() {
+    els = {
+      preview: document.getElementById('preview'),
+      cameraPlaceholder: document.getElementById('cameraPlaceholder'),
+      scanFrame: document.getElementById('scanFrame'),
+      startBtn: document.getElementById('startBtn'),
+      stopBtn: document.getElementById('stopBtn'),
+      manualInput: document.getElementById('manualInput'),
+      manualSubmit: document.getElementById('manualSubmit'),
+      cameraHint: document.getElementById('cameraHint'),
+      ledgerBody: document.getElementById('ledgerBody'),
+      emptyState: document.getElementById('emptyState'),
+      countBadge: document.getElementById('countBadge'),
+      exportBtn: document.getElementById('exportBtn'),
+      clearBtn: document.getElementById('clearBtn'),
+      statusModal: document.getElementById('statusModal'),
+      modalCode: document.getElementById('modalCode'),
+      modalTime: document.getElementById('modalTime'),
+      statusSubmitted: document.getElementById('statusSubmitted'),
+      statusNotSubmitted: document.getElementById('statusNotSubmitted'),
+      statusCancel: document.getElementById('statusCancel'),
+      toast: document.getElementById('toast')
+    };
+
+    rows = loadRows(getStorage());
+    renderTable();
+    bindEvents();
+
+    if (!window.isSecureContext) {
+      setHint('当前不是 HTTPS 或 localhost 页面，手机浏览器可能会禁止调用摄像头。', 'warn');
+    } else {
+      setHint('手机请用 HTTPS 打开本页面；电脑本机可用 python serve.py 后打开 localhost。', '');
+    }
+  }
+
+  /* ============ 导出给 Node 单元测试 ============ */
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      STORAGE_KEY: STORAGE_KEY,
+      pad2: pad2,
+      formatTime: formatTime,
+      formatStamp: formatStamp,
+      normalizeCode: normalizeCode,
+      nextSeq: nextSeq,
+      buildRow: buildRow,
+      loadRows: loadRows,
+      saveRows: saveRows,
+      toAoa: toAoa
+    };
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+  }
+})();

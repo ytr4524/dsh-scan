@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <title>低压柜调试区扫码台账</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1>低压柜调试区扫码台账</h1>
+      <p class="subtitle">扫码 → 选择交检状态 → 自动入表 → 导出 Excel</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card scan-card">
+      <h2>扫码</h2>
+      <div class="camera-wrap" id="cameraWrap">
+        <video id="preview" playsinline muted autoplay></video>
+        <div class="camera-placeholder" id="cameraPlaceholder">点击“开启摄像头”开始扫码</div>
+        <div class="scan-frame" id="scanFrame" hidden></div>
+      </div>
+
+      <div class="scan-actions">
+        <button id="startBtn" class="btn btn-primary" type="button">开启摄像头</button>
+        <button id="stopBtn" class="btn btn-secondary" type="button" hidden>关闭摄像头</button>
+      </div>
+
+      <div class="manual">
+        <label for="manualInput">手动输入 / 扫码枪：</label>
+        <div class="manual-row">
+          <input id="manualInput" type="text" inputmode="text" autocomplete="off"
+                 placeholder="输入二维码文本，例如 63278845/2000/001">
+          <button id="manualSubmit" class="btn btn-secondary" type="button">提交</button>
+        </div>
+      </div>
+
+      <p class="hint" id="cameraHint"></p>
+    </section>
+
+    <section class="card ledger-card">
+      <div class="ledger-head">
+        <h2>扫码台账 <span class="count" id="countBadge">0 条</span></h2>
+        <div class="ledger-actions">
+          <button id="exportBtn" class="btn btn-primary" type="button">导出 Excel</button>
+          <button id="clearBtn" class="btn btn-danger-ghost" type="button">清空</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="ledgerTable">
+          <thead>
+            <tr>
+              <th class="col-seq">序号</th>
+              <th>二维码文本</th>
+              <th class="col-status">状态</th>
+              <th class="col-time">扫码时间</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+        <div class="empty" id="emptyState">暂无记录，请先扫码</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="statusModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">请选择交检状态</h3>
+      <div class="modal-label">二维码文本</div>
+      <div class="modal-code" id="modalCode"></div>
+      <div class="modal-time" id="modalTime"></div>
+      <div class="status-actions">
+        <button class="status-btn status-ok" id="statusSubmitted" data-status="已交检" type="button">已交检</button>
+        <button class="status-btn status-pending" id="statusNotSubmitted" data-status="未交检" type="button">未交检</button>
+      </div>
+      <button class="btn btn-text" id="statusCancel" type="button">取消</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="vendor/jsQR.js"></script>
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
