@@ -47,6 +47,32 @@
     };
   }
 
+  function findRowIndex(rows, text) {
+    var target = normalizeCode(text);
+    if (!target) return -1;
+    var list = rows || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && normalizeCode(list[i].text) === target) return i;
+    }
+    return -1;
+  }
+
+  function upsertRow(rows, text, status, date) {
+    var code = normalizeCode(text);
+    if (!code || !ALLOWED_STATUS[status]) return null;
+    var list = rows || [];
+    var index = findRowIndex(list, code);
+    if (index >= 0) {
+      var existing = list[index];
+      existing.status = status;
+      existing.time = formatTime(date || new Date());
+      return { row: existing, updated: true, index: index };
+    }
+    var row = buildRow(code, status, date, list);
+    list.push(row);
+    return { row: row, updated: false, index: list.length - 1 };
+  }
+
   function loadRows(storage) {
     if (!storage) return [];
     try {
@@ -201,6 +227,19 @@
     pendingCode = text;
     els.modalCode.textContent = text;
     els.modalTime.textContent = '扫码时间：' + formatTime(new Date());
+    var existingIndex = findRowIndex(rows, text);
+    if (els.modalNote) {
+      if (existingIndex >= 0) {
+        var existing = rows[existingIndex];
+        els.modalNote.textContent = '已有记录（第 ' + existing.seq + ' 行，当前状态：' +
+          existing.status + '），确认后将更新原记录';
+        els.modalNote.className = 'modal-note update';
+      } else {
+        els.modalNote.textContent = '新二维码，确认后将新增一行';
+        els.modalNote.className = 'modal-note new';
+      }
+      els.modalNote.hidden = false;
+    }
     els.statusModal.hidden = false;
     document.body.classList.add('modal-open');
     if (els.manualInput) els.manualInput.value = '';
@@ -213,6 +252,7 @@
     camera.missFrames = 0;
     pendingCode = null;
     if (els.statusModal) els.statusModal.hidden = true;
+    if (els.modalNote) els.modalNote.hidden = true;
     document.body.classList.remove('modal-open');
   }
 
@@ -227,14 +267,15 @@
     if (!ALLOWED_STATUS[status]) return;
 
     var text = pendingCode;
-    var row = buildRow(text, status, new Date(), rows);
-    rows.push(row);
+    var result = upsertRow(rows, text, status, new Date());
+    if (!result) return;
     var saved = persist();
     renderTable();
     closeModal();
+    var action = result.updated ? '已更新第 ' + result.row.seq + ' 行' : '已新增第 ' + result.row.seq + ' 行';
     toast(saved
-      ? '已记录：' + text + '（' + status + '）'
-      : '已记录，但本地保存失败，请尽快导出 Excel');
+      ? action + '：' + text + '（' + status + '）'
+      : action + '，但本地保存失败，请尽快导出 Excel');
   }
 
   function submitManual() {
@@ -495,6 +536,7 @@
       statusModal: document.getElementById('statusModal'),
       modalCode: document.getElementById('modalCode'),
       modalTime: document.getElementById('modalTime'),
+      modalNote: document.getElementById('modalNote'),
       statusSubmitted: document.getElementById('statusSubmitted'),
       statusNotSubmitted: document.getElementById('statusNotSubmitted'),
       statusCancel: document.getElementById('statusCancel'),
@@ -523,6 +565,8 @@
       normalizeCode: normalizeCode,
       nextSeq: nextSeq,
       buildRow: buildRow,
+      findRowIndex: findRowIndex,
+      upsertRow: upsertRow,
       loadRows: loadRows,
       saveRows: saveRows,
       toAoa: toAoa

@@ -419,6 +419,25 @@ tbody tr:nth-child(even) { background: #fafbfc; }
   color: var(--text-3);
 }
 
+.modal-note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.modal-note.new {
+  color: var(--blue-dark);
+  background: #eff6ff;
+}
+
+.modal-note.update {
+  color: var(--orange-text);
+  background: var(--orange-bg);
+}
+
 .status-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

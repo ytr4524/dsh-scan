@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <h1>低压柜调试区扫码台账</h1>
-      <p class="subtitle">扫码 → 选择交检状态 → 自动入表 → 导出 Excel</p>
+      <p class="subtitle">扫码 → 选择交检状态 → 自动入表（重复扫码更新原行） → 导出 Excel</p>
     </div>
   </header>
 
@@ -73,6 +73,7 @@
       <div class="modal-label">二维码文本</div>
       <div class="modal-code" id="modalCode"></div>
       <div class="modal-time" id="modalTime"></div>
+      <div class="modal-note" id="modalNote" hidden></div>
       <div class="status-actions">
         <button class="status-btn status-ok" id="statusSubmitted" data-status="已交检" type="button">已交检</button>
         <button class="status-btn status-pending" id="statusNotSubmitted" data-status="未交检" type="button">未交检</button>
