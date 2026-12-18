@@ -179,6 +179,11 @@
     return saveRows(rows, getStorage());
   }
 
+  function isScreenMode() {
+    var search = (window.location && window.location.search) || '';
+    return /(?:\?|&)screen=1(?:&|$)/.test(search);
+  }
+
   function setHint(text, kind) {
     if (!els.cameraHint) return;
     els.cameraHint.textContent = text;
@@ -598,6 +603,11 @@
     });
 
     els.exportBtn.addEventListener('click', exportXlsx);
+    if (els.screenBtn) {
+      els.screenBtn.addEventListener('click', function () {
+        window.open(new URL('?screen=1', window.location.href).href, '_blank', 'noopener');
+      });
+    }
     els.clearBtn.addEventListener('click', openClearLock);
     if (els.clearLockCancel) {
       els.clearLockCancel.addEventListener('click', function () {
@@ -624,6 +634,13 @@
       if (document.hidden) return;
       camera.lastFrameAt = 0;
     });
+
+    // 大屏窗口与同浏览器的操作窗口通过 localStorage 变化自动同步
+    window.addEventListener('storage', function (event) {
+      if (event.key !== STORAGE_KEY) return;
+      rows = loadRows(getStorage());
+      renderTable();
+    });
   }
 
   function init() {
@@ -642,6 +659,7 @@
       cabinetGrid: document.getElementById('cabinetGrid'),
       cabinetCount: document.getElementById('cabinetCount'),
       exportBtn: document.getElementById('exportBtn'),
+      screenBtn: document.getElementById('screenBtn'),
       clearBtn: document.getElementById('clearBtn'),
       clearLockModal: document.getElementById('clearLockModal'),
       clearLockDesc: document.getElementById('clearLockDesc'),
@@ -651,6 +669,11 @@
       clearLockConfirm: document.getElementById('clearLockConfirm'),
       toast: document.getElementById('toast')
     };
+
+    if (isScreenMode()) {
+      document.body.classList.add('screen-mode');
+      document.title = '调试区柜位图（大屏）';
+    }
 
     rows = loadRows(getStorage());
     renderTable();

@@ -743,3 +743,80 @@ tbody tr:nth-child(even) { background: #fafbfc; }
   .layout-tip { font-size: 12px; }
   .layout-legend { font-size: 11px; gap: 8px; }
 }
+
+/* ---------- 大屏模式（?screen=1） ---------- */
+body.screen-mode {
+  overflow: hidden;
+  background: #e8eef6;
+}
+
+body.screen-mode .topbar,
+body.screen-mode .scan-card,
+body.screen-mode .ledger-card {
+  display: none;
+}
+
+body.screen-mode .container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  padding: 16px;
+  gap: 0;
+}
+
+body.screen-mode .layout-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 16px;
+}
+
+body.screen-mode .layout-card .ledger-head {
+  flex: 0 0 auto;
+}
+
+body.screen-mode .layout-card h2 { font-size: 24px; }
+body.screen-mode .layout-tip { font-size: 14px; }
+body.screen-mode .layout-legend { font-size: 14px; }
+
+body.screen-mode .cabinet-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 2px 2px 0;
+}
+
+body.screen-mode .cabinet-grid {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  gap: 10px;
+}
+
+body.screen-mode .cabinet-row {
+  flex: 1;
+  gap: 10px;
+  min-height: 96px;
+}
+
+body.screen-mode .cabinet-cell {
+  min-height: 96px;
+  padding: 10px;
+}
+
+body.screen-mode .cabinet-row-label { font-size: 15px; }
+body.screen-mode .cabinet-aisle { font-size: 12px; letter-spacing: 3px; }
+body.screen-mode .cabinet-slot { font-size: 13px; }
+
+body.screen-mode .cabinet-code {
+  font-size: clamp(13px, 1.1vw, 18px);
+  line-height: 1.4;
+}
+
+body.screen-mode .cabinet-state { font-size: 15px; }
