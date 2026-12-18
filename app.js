@@ -184,6 +184,35 @@
     return /(?:\?|&)screen=1(?:&|$)/.test(search);
   }
 
+  function requestScreenFullscreen() {
+    var el = document.documentElement;
+    if (!el || !el.requestFullscreen) return;
+    try {
+      var result = el.requestFullscreen();
+      if (result && typeof result.catch === 'function') {
+        result.catch(function () {});
+      }
+    } catch (err) {}
+  }
+
+  function setScreenScanPanel(open) {
+    if (!isScreenMode()) return;
+    if (open) {
+      document.body.classList.add('scan-panel-open');
+      if (els.manualInput) {
+        els.manualInput.value = '';
+        setTimeout(function () {
+          if (els.manualInput && document.body.classList.contains('scan-panel-open')) {
+            els.manualInput.focus();
+          }
+        }, 60);
+      }
+    } else {
+      document.body.classList.remove('scan-panel-open');
+      stopCamera();
+    }
+  }
+
   function setHint(text, kind) {
     if (!els.cameraHint) return;
     els.cameraHint.textContent = text;
@@ -605,9 +634,32 @@
     els.exportBtn.addEventListener('click', exportXlsx);
     if (els.screenBtn) {
       els.screenBtn.addEventListener('click', function () {
-        window.open(new URL('?screen=1', window.location.href).href, '_blank', 'noopener');
+        var url = new URL('?screen=1', window.location.href).href;
+        var width = (window.screen && window.screen.availWidth) || 1280;
+        var height = (window.screen && window.screen.availHeight) || 800;
+        var win = window.open(url, '_blank', 'popup=yes,width=' + width + ',height=' + height + ',left=0,top=0');
+        if (win) win.focus();
       });
     }
+    if (els.screenFullBtn) {
+      els.screenFullBtn.addEventListener('click', requestScreenFullscreen);
+    }
+    if (els.screenScanBtn) {
+      els.screenScanBtn.addEventListener('click', function () { setScreenScanPanel(true); });
+    }
+    if (els.screenScanClose) {
+      els.screenScanClose.addEventListener('click', function () { setScreenScanPanel(false); });
+    }
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && isScreenMode() && document.body.classList.contains('scan-panel-open')) {
+        setScreenScanPanel(false);
+      }
+    });
+    document.addEventListener('fullscreenchange', function () {
+      if (els.screenFullBtn && isScreenMode()) {
+        els.screenFullBtn.hidden = !!document.fullscreenElement;
+      }
+    });
     els.clearBtn.addEventListener('click', openClearLock);
     if (els.clearLockCancel) {
       els.clearLockCancel.addEventListener('click', function () {
@@ -660,6 +712,9 @@
       cabinetCount: document.getElementById('cabinetCount'),
       exportBtn: document.getElementById('exportBtn'),
       screenBtn: document.getElementById('screenBtn'),
+      screenFullBtn: document.getElementById('screenFullBtn'),
+      screenScanBtn: document.getElementById('screenScanBtn'),
+      screenScanClose: document.getElementById('screenScanClose'),
       clearBtn: document.getElementById('clearBtn'),
       clearLockModal: document.getElementById('clearLockModal'),
       clearLockDesc: document.getElementById('clearLockDesc'),
@@ -671,8 +726,12 @@
     };
 
     if (isScreenMode()) {
+      document.documentElement.classList.add('screen-mode');
       document.body.classList.add('screen-mode');
       document.title = '调试区柜位图（大屏）';
+      if (els.screenFullBtn) els.screenFullBtn.hidden = false;
+      if (els.screenScanBtn) els.screenScanBtn.hidden = false;
+      requestScreenFullscreen();
     }
 
     rows = loadRows(getStorage());

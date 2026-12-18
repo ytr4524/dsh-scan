@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2563eb">
   <title>低压柜调试区扫码台账</title>
-  <link rel="stylesheet" href="styles.css?v=20261219-2">
+  <link rel="stylesheet" href="styles.css?v=20261219-4">
 </head>
 <body>
   <header class="topbar">
@@ -18,6 +18,7 @@
   <main class="container">
     <section class="card scan-card">
       <h2>扫码</h2>
+      <button id="screenScanClose" class="btn btn-secondary screen-scan-close" type="button">收起</button>
       <div class="camera-wrap" id="cameraWrap">
         <video id="preview" playsinline muted autoplay></video>
         <div class="camera-placeholder" id="cameraPlaceholder">点击“开启摄像头”开始扫码</div>
@@ -48,6 +49,8 @@
           <span><i class="legend-dot legend-yellow"></i>黄色：空位 / 未交检</span>
           <span><i class="legend-dot legend-submitted"></i>绿色：已交检</span>
         </div>
+        <button id="screenScanBtn" class="btn btn-secondary screen-scan-btn" type="button" hidden>扫码</button>
+        <button id="screenFullBtn" class="btn btn-secondary screen-full-btn" type="button" hidden>全屏显示</button>
       </div>
       <p class="layout-tip">共 5 排，每排 5 台 + 走廊 + 5 台；首次扫码进柜变绿，再扫同一码拖出变黄。</p>
       <div class="cabinet-scroll">
@@ -100,6 +103,6 @@
 
   <script src="vendor/jsQR.js"></script>
   <script src="vendor/xlsx.full.min.js"></script>
-  <script src="app.js?v=20261219-2"></script>
+  <script src="app.js?v=20261219-4"></script>
 </body>
 </html>
