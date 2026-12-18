@@ -736,9 +736,17 @@ tbody tr:nth-child(even) { background: #fafbfc; }
     font-size: 9px;
     text-align: center;
   }
-  .cabinet-code,
+  .cabinet-code {
+    display: none;
+  }
   .cabinet-state {
     display: none;
+  }
+  .cabinet-cell.vacant .cabinet-state {
+    display: block;
+    font-size: 8px;
+    line-height: 1;
+    text-align: center;
   }
   .layout-tip { font-size: 12px; }
   .layout-legend { font-size: 11px; gap: 8px; }
@@ -877,4 +885,9 @@ body.screen-mode .screen-scan-btn,
 body.screen-mode .screen-full-btn {
   padding: 7px 12px;
   font-size: 13px;
+}
+
+/* 大屏模式里如果扫码面板开着，状态确认要盖在面板上方 */
+body.screen-mode #exitStatusModal {
+  z-index: 70;
 }

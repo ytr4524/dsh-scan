@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2563eb">
   <title>低压柜调试区扫码台账</title>
-  <link rel="stylesheet" href="styles.css?v=20261219-4">
+  <link rel="stylesheet" href="styles.css?v=20261219-5">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <h1>低压柜调试区扫码台账</h1>
-      <p class="subtitle">扫码进柜变绿（已交检） / 再扫拖出变黄（未交检） → 导出 Excel</p>
+      <p class="subtitle">扫码进柜变绿（已交检）；重复扫码选状态，柜位释放为空位并保留台账 → 导出 Excel</p>
     </div>
   </header>
 
@@ -46,13 +46,13 @@
       <div class="ledger-head">
         <h2>调试区柜位分布 <span class="count" id="cabinetCount">0 / 50 台</span></h2>
         <div class="layout-legend">
-          <span><i class="legend-dot legend-yellow"></i>黄色：空位 / 未交检</span>
-          <span><i class="legend-dot legend-submitted"></i>绿色：已交检</span>
+          <span><i class="legend-dot legend-yellow"></i>黄色：空位</span>
+          <span><i class="legend-dot legend-submitted"></i>绿色：已交检（在柜）</span>
         </div>
         <button id="screenScanBtn" class="btn btn-secondary screen-scan-btn" type="button" hidden>扫码</button>
         <button id="screenFullBtn" class="btn btn-secondary screen-full-btn" type="button" hidden>全屏显示</button>
       </div>
-      <p class="layout-tip">共 5 排，每排 5 台 + 走廊 + 5 台；首次扫码进柜变绿，再扫同一码拖出变黄。</p>
+      <p class="layout-tip">共 5 排，每排 5 台 + 走廊 + 5 台；首次扫码进柜变绿；再扫同一码会弹出状态确认，选择后柜位释放为空位（黄色），记录仍保留在台账。</p>
       <div class="cabinet-scroll">
         <div class="cabinet-grid" id="cabinetGrid"></div>
       </div>
@@ -85,6 +85,19 @@
     </section>
   </main>
 
+  <div class="modal-backdrop" id="exitStatusModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exitStatusTitle">
+      <h3 id="exitStatusTitle">请选择状态</h3>
+      <div class="modal-label">二维码文本</div>
+      <div class="modal-code" id="exitStatusCode"></div>
+      <div class="status-actions">
+        <button class="status-btn status-ok" id="exitStatusDone" type="button">已调试</button>
+        <button class="status-btn status-pending" id="exitStatusChanging" type="button">更改中</button>
+      </div>
+      <button class="btn btn-text" id="exitStatusCancel" type="button">取消</button>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="clearLockModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="clearLockTitle">
       <h3 id="clearLockTitle">清空表格</h3>
@@ -103,6 +116,6 @@
 
   <script src="vendor/jsQR.js"></script>
   <script src="vendor/xlsx.full.min.js"></script>
-  <script src="app.js?v=20261219-4"></script>
+  <script src="app.js?v=20261219-5"></script>
 </body>
 </html>

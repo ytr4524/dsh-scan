@@ -2,7 +2,10 @@
   'use strict';
 
   var STORAGE_KEY = 'lv-debug-ledger:v1';
-  var ALLOWED_STATUS = { '已交检': true, '未交检': true };
+  var ACTIVE_STATUS = '已交检';
+  var EXIT_STATUSES = { '已调试': true, '更改中': true };
+  // 保留旧版「未交检」用于兼容浏览器里已有的历史记录
+  var ALLOWED_STATUS = { '已交检': true, '未交检': true, '已调试': true, '更改中': true };
   var CAMERA_SCAN_INTERVAL_MS = 120;
   var MAX_SCAN_SIDE = 800;
   var LATCH_MISS_FRAMES = 3;
@@ -78,21 +81,57 @@
     return { row: row, updated: false, index: list.length - 1 };
   }
 
-  function toggleScan(rows, text, date) {
+  function findFreeSlot(rows) {
+    var used = {};
+    (rows || []).forEach(function (row) {
+      if (!row || row.active !== true) return;
+      var slot = Number(row.slot);
+      if (Number.isInteger(slot) && slot >= 1 && slot <= CABINET_COUNT) used[slot] = true;
+    });
+    for (var slot = 1; slot <= CABINET_COUNT; slot++) {
+      if (!used[slot]) return slot;
+    }
+    return null;
+  }
+
+  function enterCabinet(rows, text, date) {
     var code = normalizeCode(text);
     if (!code) return null;
     var list = rows || [];
     var index = findRowIndex(list, code);
-    var entering = index < 0 || list[index].status !== '已交检';
-    var result = upsertRow(list, code, entering ? '已交检' : '未交检', date || new Date());
-    if (!result) return null;
-    return {
-      row: result.row,
-      updated: result.updated,
-      index: result.index,
-      entering: entering,
-      status: entering ? '已交检' : '未交检'
-    };
+    if (index >= 0 && list[index].active === true) {
+      return { alreadyActive: true, row: list[index], updated: false, index: index };
+    }
+    var slot = findFreeSlot(list);
+    if (slot === null) return { full: true };
+    var when = date || new Date();
+    if (index >= 0) {
+      var existing = list[index];
+      existing.status = ACTIVE_STATUS;
+      existing.time = formatTime(when);
+      existing.active = true;
+      existing.slot = slot;
+      return { row: existing, updated: true, index: index, slot: slot, full: false, alreadyActive: false };
+    }
+    var row = buildRow(code, ACTIVE_STATUS, when, list);
+    row.active = true;
+    row.slot = slot;
+    list.push(row);
+    return { row: row, updated: false, index: list.length - 1, slot: slot, full: false, alreadyActive: false };
+  }
+
+  function exitCabinet(rows, text, status, date) {
+    var code = normalizeCode(text);
+    if (!code || !EXIT_STATUSES[status]) return null;
+    var list = rows || [];
+    var index = findRowIndex(list, code);
+    if (index < 0 || list[index].active !== true) return null;
+    var row = list[index];
+    row.status = status;
+    row.time = formatTime(date || new Date());
+    row.active = false;
+    row.slot = null;
+    return { row: row, updated: true, index: index, status: status };
   }
 
   function loadRows(storage) {
@@ -102,7 +141,7 @@
       if (!raw) return [];
       var parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
-      return parsed
+      var list = parsed
         .filter(function (r) {
           return r &&
             typeof r.text === 'string' &&
@@ -112,13 +151,54 @@
         })
         .map(function (r, index) {
           var seq = Number(r.seq);
+          var active;
+          if (typeof r.active === 'boolean') {
+            active = r.active;
+          } else {
+            // 旧版没有 active 字段：当时只有绿色「已交检」表示在柜
+            active = r.status === ACTIVE_STATUS;
+          }
+          var slot = null;
+          if (active) {
+            var n = Number(r.slot);
+            if (Number.isInteger(n) && n >= 1 && n <= CABINET_COUNT) slot = n;
+          }
           return {
             seq: Number.isFinite(seq) && seq > 0 ? seq : index + 1,
             text: r.text,
             status: r.status,
-            time: r.time
+            time: r.time,
+            active: active,
+            slot: slot
           };
         });
+
+      // 解析占用柜位；旧数据和新数据缺少柜位时按顺序补空位
+      var used = {};
+      list.forEach(function (row) {
+        if (!row.active) {
+          row.slot = null;
+          return;
+        }
+        if (row.slot !== null && !used[row.slot]) {
+          used[row.slot] = true;
+        } else {
+          row.slot = null;
+        }
+      });
+      list.forEach(function (row) {
+        if (!row.active || row.slot !== null) return;
+        for (var slot = 1; slot <= CABINET_COUNT; slot++) {
+          if (!used[slot]) {
+            row.slot = slot;
+            used[slot] = true;
+            return;
+          }
+        }
+        row.active = false;
+        row.slot = null;
+      });
+      return list;
     } catch (err) {
       return [];
     }
@@ -150,6 +230,7 @@
   /* ============ 页面状态 ============ */
 
   var rows = [];
+  var pendingExitCode = null;
   var els = {};
   var canvas = null;
   var ctx = null;
@@ -250,7 +331,8 @@
 
       var tdStatus = document.createElement('td');
       var pill = document.createElement('span');
-      pill.className = 'status-pill ' + (row.status === '已交检' ? 'submitted' : 'pending');
+      pill.className = 'status-pill ' +
+        ((row.status === '已交检' || row.status === '已调试') ? 'submitted' : 'pending');
       pill.textContent = row.status;
       tdStatus.appendChild(pill);
       tr.appendChild(tdStatus);
@@ -275,6 +357,13 @@
     els.cabinetGrid.innerHTML = '';
     var frag = document.createDocumentFragment();
 
+    var activeRows = rows.filter(function (row) { return row && row.active === true; });
+    var activeBySlot = {};
+    activeRows.forEach(function (row) {
+      var n = Number(row.slot);
+      if (Number.isInteger(n) && n >= 1 && n <= CABINET_COUNT) activeBySlot[n] = row;
+    });
+
     for (var r = 0; r < CABINET_ROWS; r++) {
       var rowEl = document.createElement('div');
       rowEl.className = 'cabinet-row';
@@ -294,10 +383,9 @@
         }
 
         var slot = r * CABINET_COLS + c + 1;
-        var data = rows[slot - 1];
+        var data = activeBySlot[slot] || null;
         var cell = document.createElement('div');
-        cell.className = 'cabinet-cell ' +
-          (data ? (data.status === '已交检' ? 'submitted' : 'pending') : 'vacant');
+        cell.className = 'cabinet-cell ' + (data ? 'submitted' : 'vacant');
 
         var slotEl = document.createElement('div');
         slotEl.className = 'cabinet-slot';
@@ -325,22 +413,36 @@
 
     els.cabinetGrid.appendChild(frag);
     if (els.cabinetCount) {
-      els.cabinetCount.textContent = Math.min(rows.length, CABINET_COUNT) + ' / ' + CABINET_COUNT + ' 台';
+      els.cabinetCount.textContent = activeRows.length + ' / ' + CABINET_COUNT + ' 台';
     }
   }
 
-  /* ============ 扫码进柜 / 拖出 ============ */
+  /* ============ 扫码进柜 / 出柜确认 ============ */
 
   function handleScan(rawText, fromCamera) {
     var text = normalizeCode(rawText);
     if (!text) return false;
+    if (pendingExitCode !== null) return false;
 
     if (fromCamera && text === camera.latchCode) return false;
 
-    var result = toggleScan(rows, text, new Date());
-    if (!result) return false;
+    var existingIndex = findRowIndex(rows, text);
+    if (existingIndex >= 0 && rows[existingIndex].active === true) {
+      pendingExitCode = text;
+      if (els.exitStatusCode) els.exitStatusCode.textContent = text;
+      if (els.exitStatusModal) els.exitStatusModal.hidden = false;
+      document.body.classList.add('modal-open');
+      return true;
+    }
 
-    // 相机看到的同一二维码不能连续切换，必须先离开画面几帧后再扫
+    var result = enterCabinet(rows, text, new Date());
+    if (!result) return false;
+    if (result.full) {
+      toast('当前 50 个柜位已满，请先拖出一台柜子');
+      return false;
+    }
+
+    // 相机看到的同一二维码不能连续触发，必须先离开画面几帧后再扫
     if (fromCamera) {
       camera.latchCode = text;
       camera.missFrames = 0;
@@ -348,15 +450,44 @@
 
     var saved = persist();
     renderTable();
-
-    var action = result.entering ? '已进柜' : '已拖出';
-    if (!result.updated && result.row.seq > CABINET_COUNT) {
-      action += '（超出台位图）';
-    }
+    var action = result.updated ? '已重新进柜' : '已进柜';
     toast(saved
-      ? action + '：' + text + '（' + result.status + '）'
+      ? action + '：' + text + '（' + result.row.status + '）'
       : action + '，但本地保存失败，请尽快导出 Excel');
     return true;
+  }
+
+  function closeExitStatusModal() {
+    if (pendingExitCode !== null) {
+      camera.latchCode = pendingExitCode;
+      camera.missFrames = 0;
+    }
+    pendingExitCode = null;
+    if (els.exitStatusModal) els.exitStatusModal.hidden = true;
+    document.body.classList.remove('modal-open');
+  }
+
+  function chooseExitStatus(status) {
+    if (pendingExitCode === null || !EXIT_STATUSES[status]) return;
+    var code = pendingExitCode;
+    var result = exitCabinet(rows, code, status, new Date());
+    if (!result) {
+      closeExitStatusModal();
+      toast('该二维码已不在柜内');
+      return;
+    }
+    var saved = persist();
+    renderTable();
+    closeExitStatusModal();
+    toast(saved
+      ? '已出柜：' + code + '（' + result.row.status + '）'
+      : '已出柜，但本地保存失败，请尽快导出 Excel');
+  }
+
+  function cancelExitStatus() {
+    if (pendingExitCode === null) return;
+    closeExitStatusModal();
+    toast('已取消，柜子仍在柜');
   }
 
   function submitManual() {
@@ -381,6 +512,7 @@
     camera.lastFrameAt = now;
 
     if (els.clearLockModal && !els.clearLockModal.hidden) return;
+    if (pendingExitCode !== null) return;
 
     var video = els.preview;
     if (!video || video.readyState < video.HAVE_ENOUGH_DATA) return;
@@ -631,6 +763,16 @@
       }
     });
 
+    if (els.exitStatusDone) {
+      els.exitStatusDone.addEventListener('click', function () { chooseExitStatus('已调试'); });
+    }
+    if (els.exitStatusChanging) {
+      els.exitStatusChanging.addEventListener('click', function () { chooseExitStatus('更改中'); });
+    }
+    if (els.exitStatusCancel) {
+      els.exitStatusCancel.addEventListener('click', cancelExitStatus);
+    }
+
     els.exportBtn.addEventListener('click', exportXlsx);
     if (els.screenBtn) {
       els.screenBtn.addEventListener('click', function () {
@@ -651,6 +793,10 @@
       els.screenScanClose.addEventListener('click', function () { setScreenScanPanel(false); });
     }
     document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && pendingExitCode !== null) {
+        cancelExitStatus();
+        return;
+      }
       if (event.key === 'Escape' && isScreenMode() && document.body.classList.contains('scan-panel-open')) {
         setScreenScanPanel(false);
       }
@@ -716,6 +862,11 @@
       screenScanBtn: document.getElementById('screenScanBtn'),
       screenScanClose: document.getElementById('screenScanClose'),
       clearBtn: document.getElementById('clearBtn'),
+      exitStatusModal: document.getElementById('exitStatusModal'),
+      exitStatusCode: document.getElementById('exitStatusCode'),
+      exitStatusDone: document.getElementById('exitStatusDone'),
+      exitStatusChanging: document.getElementById('exitStatusChanging'),
+      exitStatusCancel: document.getElementById('exitStatusCancel'),
       clearLockModal: document.getElementById('clearLockModal'),
       clearLockDesc: document.getElementById('clearLockDesc'),
       clearLockInput: document.getElementById('clearLockInput'),
@@ -763,7 +914,11 @@
       buildRow: buildRow,
       findRowIndex: findRowIndex,
       upsertRow: upsertRow,
-      toggleScan: toggleScan,
+      ACTIVE_STATUS: ACTIVE_STATUS,
+      EXIT_STATUSES: EXIT_STATUSES,
+      findFreeSlot: findFreeSlot,
+      enterCabinet: enterCabinet,
+      exitCabinet: exitCabinet,
       loadRows: loadRows,
       saveRows: saveRows,
       toAoa: toAoa
