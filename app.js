@@ -78,6 +78,23 @@
     return { row: row, updated: false, index: list.length - 1 };
   }
 
+  function toggleScan(rows, text, date) {
+    var code = normalizeCode(text);
+    if (!code) return null;
+    var list = rows || [];
+    var index = findRowIndex(list, code);
+    var entering = index < 0 || list[index].status !== '已交检';
+    var result = upsertRow(list, code, entering ? '已交检' : '未交检', date || new Date());
+    if (!result) return null;
+    return {
+      row: result.row,
+      updated: result.updated,
+      index: result.index,
+      entering: entering,
+      status: entering ? '已交检' : '未交检'
+    };
+  }
+
   function loadRows(storage) {
     if (!storage) return [];
     try {
@@ -133,7 +150,6 @@
   /* ============ 页面状态 ============ */
 
   var rows = [];
-  var pendingCode = null;
   var els = {};
   var canvas = null;
   var ctx = null;
@@ -279,78 +295,34 @@
     }
   }
 
-  /* ============ 状态确认弹窗 ============ */
+  /* ============ 扫码进柜 / 拖出 ============ */
 
-  function openForScan(rawText, fromCamera) {
+  function handleScan(rawText, fromCamera) {
     var text = normalizeCode(rawText);
     if (!text) return false;
 
     if (fromCamera && text === camera.latchCode) return false;
 
-    if (pendingCode !== null) return false;
+    var result = toggleScan(rows, text, new Date());
+    if (!result) return false;
 
-    pendingCode = text;
-    els.modalCode.textContent = text;
-    els.modalTime.textContent = '扫码时间：' + formatTime(new Date());
-    var existingIndex = findRowIndex(rows, text);
-    if (els.modalNote) {
-      if (existingIndex >= 0) {
-        var existing = rows[existingIndex];
-        els.modalNote.textContent = '已有记录（第 ' + existing.seq + ' 行，当前状态：' +
-          existing.status + '），确认后将更新原记录';
-        els.modalNote.className = 'modal-note update';
-      } else {
-        var nextSlot = rows.length + 1;
-        els.modalNote.textContent = nextSlot <= CABINET_COUNT
-          ? '新二维码，确认后将新增到第 ' + nextSlot + ' 格'
-          : '新二维码，确认后将新增一行（超出台位图）';
-        els.modalNote.className = 'modal-note new';
-      }
-      els.modalNote.hidden = false;
+    // 相机看到的同一二维码不能连续切换，必须先离开画面几帧后再扫
+    if (fromCamera) {
+      camera.latchCode = text;
+      camera.missFrames = 0;
     }
-    els.statusModal.hidden = false;
-    document.body.classList.add('modal-open');
-    if (els.manualInput) els.manualInput.value = '';
-    return true;
-  }
 
-  function closeModal() {
-    // 同一二维码需要先离开画面几帧后才能再次触发，避免确认后立刻重复弹窗
-    camera.latchCode = pendingCode || '';
-    camera.missFrames = 0;
-    pendingCode = null;
-    if (els.statusModal) els.statusModal.hidden = true;
-    if (els.modalNote) els.modalNote.hidden = true;
-    document.body.classList.remove('modal-open');
-  }
-
-  function cancelScan() {
-    if (pendingCode === null) return;
-    closeModal();
-    toast('已取消，未记录');
-  }
-
-  function confirmStatus(status) {
-    if (pendingCode === null) return;
-    if (!ALLOWED_STATUS[status]) return;
-
-    var text = pendingCode;
-    var result = upsertRow(rows, text, status, new Date());
-    if (!result) return;
     var saved = persist();
     renderTable();
-    closeModal();
-    var action;
-    if (result.updated) {
-      action = '已更新第 ' + result.row.seq + ' 行';
-    } else if (result.row.seq > CABINET_COUNT) {
-      action = '已新增第 ' + result.row.seq + ' 行（超出台位图）';
-    } else {
-      action = '已新增第 ' + result.row.seq + ' 行';
+
+    var action = result.entering ? '已进柜' : '已拖出';
+    if (!result.updated && result.row.seq > CABINET_COUNT) {
+      action += '（超出台位图）';
     }
     toast(saved
-      ? action + '：' + text + '（' + status + '）'
+      ? action + '：' + text + '（' + result.status + '）'
       : action + '，但本地保存失败，请尽快导出 Excel');
+    return true;
   }
 
   function submitManual() {
@@ -359,7 +331,9 @@
       toast('请输入二维码文本');
       return;
     }
-    openForScan(value, false);
+    if (handleScan(value, false) && els.manualInput) {
+      els.manualInput.value = '';
+    }
   }
 
   /* ============ 摄像头扫码 ============ */
@@ -372,7 +346,7 @@
     if (now - camera.lastFrameAt < CAMERA_SCAN_INTERVAL_MS) return;
     camera.lastFrameAt = now;
 
-    if (pendingCode !== null) return;
+    if (els.clearLockModal && !els.clearLockModal.hidden) return;
 
     var video = els.preview;
     if (!video || video.readyState < video.HAVE_ENOUGH_DATA) return;
@@ -411,7 +385,7 @@
     }
     if (result && result.data) {
       camera.missFrames = 0;
-      openForScan(result.data, true);
+      handleScan(result.data, true);
     } else if (camera.latchCode) {
       camera.missFrames += 1;
       if (camera.missFrames >= LATCH_MISS_FRAMES) {
@@ -623,10 +597,6 @@
       }
     });
 
-    els.statusSubmitted.addEventListener('click', function () { confirmStatus('已交检'); });
-    els.statusNotSubmitted.addEventListener('click', function () { confirmStatus('未交检'); });
-    els.statusCancel.addEventListener('click', cancelScan);
-
     els.exportBtn.addEventListener('click', exportXlsx);
     els.clearBtn.addEventListener('click', openClearLock);
     if (els.clearLockCancel) {
@@ -679,13 +649,6 @@
       clearLockError: document.getElementById('clearLockError'),
       clearLockCancel: document.getElementById('clearLockCancel'),
       clearLockConfirm: document.getElementById('clearLockConfirm'),
-      statusModal: document.getElementById('statusModal'),
-      modalCode: document.getElementById('modalCode'),
-      modalTime: document.getElementById('modalTime'),
-      modalNote: document.getElementById('modalNote'),
-      statusSubmitted: document.getElementById('statusSubmitted'),
-      statusNotSubmitted: document.getElementById('statusNotSubmitted'),
-      statusCancel: document.getElementById('statusCancel'),
       toast: document.getElementById('toast')
     };
 
@@ -718,6 +681,7 @@
       buildRow: buildRow,
       findRowIndex: findRowIndex,
       upsertRow: upsertRow,
+      toggleScan: toggleScan,
       loadRows: loadRows,
       saveRows: saveRows,
       toAoa: toAoa

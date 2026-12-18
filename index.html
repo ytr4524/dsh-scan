@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2563eb">
   <title>低压柜调试区扫码台账</title>
-  <link rel="stylesheet" href="styles.css?v=20261218-2">
+  <link rel="stylesheet" href="styles.css?v=20261219-1">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <h1>低压柜调试区扫码台账</h1>
-      <p class="subtitle">扫码 → 选择交检状态 → 按序自动占位（重复扫码更新原行） → 导出 Excel</p>
+      <p class="subtitle">扫码进柜变绿（已交检） / 再扫拖出变黄（未交检） → 导出 Excel</p>
     </div>
   </header>
 
@@ -45,12 +45,11 @@
       <div class="ledger-head">
         <h2>调试区柜位分布 <span class="count" id="cabinetCount">0 / 50 台</span></h2>
         <div class="layout-legend">
-          <span><i class="legend-dot legend-empty"></i>空位</span>
-          <span><i class="legend-dot legend-submitted"></i>已交检</span>
-          <span><i class="legend-dot legend-pending"></i>未交检</span>
+          <span><i class="legend-dot legend-yellow"></i>黄色：空位 / 未交检</span>
+          <span><i class="legend-dot legend-submitted"></i>绿色：已交检</span>
         </div>
       </div>
-      <p class="layout-tip">共 5 排，每排 5 台 + 走廊 + 5 台；按扫码顺序依次占位，重复扫码只更新原格。</p>
+      <p class="layout-tip">共 5 排，每排 5 台 + 走廊 + 5 台；首次扫码进柜变绿，再扫同一码拖出变黄。</p>
       <div class="cabinet-scroll">
         <div class="cabinet-grid" id="cabinetGrid"></div>
       </div>
@@ -82,21 +81,6 @@
     </section>
   </main>
 
-  <div class="modal-backdrop" id="statusModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <h3 id="modalTitle">请选择交检状态</h3>
-      <div class="modal-label">二维码文本</div>
-      <div class="modal-code" id="modalCode"></div>
-      <div class="modal-time" id="modalTime"></div>
-      <div class="modal-note" id="modalNote" hidden></div>
-      <div class="status-actions">
-        <button class="status-btn status-ok" id="statusSubmitted" data-status="已交检" type="button">已交检</button>
-        <button class="status-btn status-pending" id="statusNotSubmitted" data-status="未交检" type="button">未交检</button>
-      </div>
-      <button class="btn btn-text" id="statusCancel" type="button">取消</button>
-    </div>
-  </div>
-
   <div class="modal-backdrop" id="clearLockModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="clearLockTitle">
       <h3 id="clearLockTitle">清空表格</h3>
@@ -115,6 +99,6 @@
 
   <script src="vendor/jsQR.js"></script>
   <script src="vendor/xlsx.full.min.js"></script>
-  <script src="app.js?v=20261218-2"></script>
+  <script src="app.js?v=20261219-1"></script>
 </body>
 </html>

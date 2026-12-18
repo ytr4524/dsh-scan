@@ -7,6 +7,10 @@
   --orange: #d97706;
   --orange-bg: #ffedd5;
   --orange-text: #9a3412;
+  --yellow: #ca8a04;
+  --yellow-bg: #fef9c3;
+  --yellow-text: #854d0e;
+  --yellow-border: #fde68a;
   --red: #dc2626;
   --text: #0f172a;
   --text-2: #475569;
@@ -355,8 +359,8 @@ tbody tr:nth-child(even) { background: #fafbfc; }
 }
 
 .status-pill.pending {
-  background: var(--orange-bg);
-  color: var(--orange-text);
+  background: var(--yellow-bg);
+  color: var(--yellow-text);
 }
 
 .empty {
@@ -398,9 +402,8 @@ tbody tr:nth-child(even) { background: #fafbfc; }
   border: 1px solid var(--border);
 }
 
-.legend-empty { background: #f8fafc; }
+.legend-yellow { background: var(--yellow-bg); border-color: var(--yellow-border); }
 .legend-submitted { background: var(--green-bg); border-color: #86efac; }
-.legend-pending { background: var(--orange-bg); border-color: #fdba74; }
 
 .cabinet-scroll {
   overflow-x: auto;
@@ -457,16 +460,18 @@ tbody tr:nth-child(even) { background: #fafbfc; }
   flex-direction: column;
   gap: 4px;
   padding: 7px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--yellow-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--yellow-bg);
+  color: var(--yellow-text);
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .cabinet-cell.vacant {
-  background: #f8fafc;
+  background: var(--yellow-bg);
+  border-color: var(--yellow-border);
   border-style: dashed;
-  color: var(--text-3);
+  color: var(--yellow-text);
 }
 
 .cabinet-cell.submitted {
@@ -476,9 +481,9 @@ tbody tr:nth-child(even) { background: #fafbfc; }
 }
 
 .cabinet-cell.pending {
-  background: var(--orange-bg);
-  border-color: #fdba74;
-  color: var(--orange-text);
+  background: var(--yellow-bg);
+  border-color: var(--yellow-border);
+  color: var(--yellow-text);
 }
 
 .cabinet-slot {
